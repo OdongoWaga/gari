@@ -1,0 +1,709 @@
+openapi: 3.0.3
+info:
+  title: Autopal API
+  version: 1.0.0
+  description: >-
+    OpenAPI 3.0 specification for the Autopal car auctions server. This file
+    documents the main API surfaces (authentication, users, cars, auctions,
+    bids, payments, assets, notifications, comments, favourites, and lookup
+    lists). Many paths and schemas are inferred from the project layout and
+    should be adapted to the actual implementation details.
+servers:
+  - url: https://api.example.com
+    description: Production
+  - url: http://localhost:3000
+    description: Local development
+
+security:
+  - bearerAuth: []
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+      example:
+        error:
+          code: INVALID_INPUT
+          message: "yearMin must be <= yearMax"
+
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        totalPages:
+          type: integer
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    LookupItem:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+
+    Car:
+      type: object
+      properties:
+        id:
+          type: string
+        makeId:
+          type: string
+        modelId:
+          type: string
+        makeName:
+          type: string
+        modelName:
+          type: string
+        year:
+          type: integer
+        mileage:
+          type: integer
+        price:
+          type: number
+          format: float
+        fuelType:
+          $ref: "#/components/schemas/LookupItem"
+        bodyType:
+          $ref: "#/components/schemas/LookupItem"
+        driveWheels:
+          $ref: "#/components/schemas/LookupItem"
+        condition:
+          type: string
+        images:
+          type: array
+          items:
+            type: string
+            format: uri
+        sellerId:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    CarListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Car"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+
+    Auction:
+      type: object
+      properties:
+        id:
+          type: string
+        carId:
+          type: string
+        startTime:
+          type: string
+          format: date-time
+        endTime:
+          type: string
+          format: date-time
+        startingBid:
+          type: number
+          format: float
+        reservePrice:
+          type: number
+          format: float
+        status:
+          type: string
+
+    Bid:
+      type: object
+      properties:
+        id:
+          type: string
+        auctionId:
+          type: string
+        bidderId:
+          type: string
+        amount:
+          type: number
+          format: float
+        createdAt:
+          type: string
+          format: date-time
+
+    Payment:
+      type: object
+      properties:
+        id:
+          type: string
+        amount:
+          type: number
+          format: float
+        currency:
+          type: string
+        status:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    Asset:
+      type: object
+      properties:
+        id:
+          type: string
+        url:
+          type: string
+          format: uri
+        contentType:
+          type: string
+
+    Comment:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        carId:
+          type: string
+        text:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+  parameters:
+    PageParam:
+      name: page
+      in: query
+      description: Page number (1-based)
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    LimitParam:
+      name: limit
+      in: query
+      description: Items per page
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+
+paths:
+  /auth/login:
+    post:
+      summary: Authenticate and receive a JWT
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                password:
+                  type: string
+      responses:
+        "200":
+          description: Authentication successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accessToken:
+                    type: string
+                  refreshToken:
+                    type: string
+        "400":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /auth/refresh:
+    post:
+      summary: Refresh access token using refresh token
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        "200":
+          description: New access token
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accessToken:
+                    type: string
+        "401":
+          description: Invalid refresh token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /users/me:
+    get:
+      summary: Get current authenticated user
+      tags: [Users]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /cars/fuel-types:
+    get:
+      summary: Retrieve available fuel types
+      tags: [Cars]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: List of fuel types
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LookupItem"
+
+  /cars/body-types:
+    get:
+      summary: Retrieve body types
+      tags: [Cars]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: List of body types
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LookupItem"
+
+  /cars/drive-wheels:
+    get:
+      summary: Retrieve drive wheel options
+      tags: [Cars]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: List of drive wheels
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LookupItem"
+
+  /cars/filter/{makeId}/{modelId}:
+    get:
+      summary: Filter cars for a specific make and model
+      tags: [Cars]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: makeId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: modelId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Paginated list of cars
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CarListResponse"
+        "204":
+          description: No cars found
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /makes:
+    get:
+      summary: List car makes
+      tags: [Lookups]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Makes list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LookupItem"
+
+  /models/{makeId}:
+    get:
+      summary: List models for a make
+      tags: [Lookups]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: makeId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Models list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LookupItem"
+
+  /auctions:
+    get:
+      summary: List auctions (with filters)
+      tags: [Auctions]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Paginated auctions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Auction"
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
+
+    post:
+      summary: Create an auction for a car
+      tags: [Auctions]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                carId:
+                  type: string
+                startTime:
+                  type: string
+                  format: date-time
+                endTime:
+                  type: string
+                  format: date-time
+                startingBid:
+                  type: number
+      responses:
+        "201":
+          description: Auction created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Auction"
+
+  /auctions/{auctionId}/bids:
+    post:
+      summary: Place a bid on an auction
+      tags: [Bids]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: auctionId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount:
+                  type: number
+                  format: float
+      responses:
+        "201":
+          description: Bid placed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bid"
+        "400":
+          description: Invalid bid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Outbid or concurrency conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /payments:
+    post:
+      summary: Create a payment intent
+      tags: [Payments]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount:
+                  type: number
+                currency:
+                  type: string
+      responses:
+        "201":
+          description: Payment created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+
+  /assets/upload:
+    post:
+      summary: Upload an asset (image/file)
+      tags: [Assets]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Asset uploaded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Asset"
+
+  /cars/{carId}/comments:
+    get:
+      summary: List comments for a car
+      tags: [Comments]
+      parameters:
+        - name: carId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Comments list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Comment"
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
+
+    post:
+      summary: Post a comment on a car
+      tags: [Comments]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                text:
+                  type: string
+      responses:
+        "201":
+          description: Comment created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Comment"
+
+  /users/{userId}/favourites:
+    get:
+      summary: Get user's favourite cars
+      tags: [Favourites]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Favourite cars
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Car"
+
+  /search:
+    get:
+      summary: Global search across cars and assets
+      tags: [Search]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Search results (mixed)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cars:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Car"
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
+
+  /health:
+    get:
+      summary: Health check
+      tags: [System]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+
+tags:
+  - name: Auth
+  - name: Users
+  - name: Cars
+  - name: Auctions
+  - name: Bids
+  - name: Payments
+  - name: Assets
+  - name: Comments
+  - name: Favourites
+  - name: Lookups
+  - name: Search
+  - name: System
+
+externalDocs:
+  description: Project README
+  url: https://example.com/docs
