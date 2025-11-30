@@ -21,6 +21,8 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-nio-ssl.git", from: "2.23.0"),
         // 🔧 SQLKit for raw SQL in tests
         .package(url: "https://github.com/vapor/sql-kit.git", from: "3.28.0"),
+        // 📦 Shared DTOs between backend and iOS app
+        .package(path: "../GariShared"),
     ],
     targets: [
         .executableTarget(
@@ -33,6 +35,7 @@ let package = Package(
                 .product(name: "NIOPosix", package: "swift-nio"),
                 .product(name: "JWT", package: "jwt"),
                 .product(name: "NIOSSL", package: "swift-nio-ssl"),
+                .product(name: "GariShared", package: "GariShared"),
             ],
             swiftSettings: swiftSettings
         ),

@@ -22,9 +22,11 @@ struct AuthController: RouteCollection {
         let auth = routes.grouped("auth")
         auth.post("login", use: login)
         auth.post("refresh", use: refresh)
+        auth.post("register", use: register)
     }
 
     struct LoginRequest: Content { let email: String; let password: String }
+    struct RegisterRequest: Content { let email: String; let password: String; let name: String }
 
     @Sendable
     func login(req: Request) async throws -> Response {
@@ -32,6 +34,11 @@ struct AuthController: RouteCollection {
         req.headers.contentType = .json
         let body = try req.content.decode(LoginRequest.self)
         guard let user = try await User.query(on: req.db).filter(\.$email == body.email).first() else {
+            throw Abort(.badRequest, reason: "Invalid credentials")
+        }
+        
+        // Verify password
+        guard try Bcrypt.verify(body.password, created: user.passwordHash) else {
             throw Abort(.badRequest, reason: "Invalid credentials")
         }
         let now = Date()
@@ -75,6 +82,56 @@ struct AuthController: RouteCollection {
         let token = try req.jwt.sign(newAccess)
         let res = Response(status: .ok)
         try res.content.encode(["accessToken": token], as: .json)
+        return res
+    }
+
+    @Sendable
+    func register(req: Request) async throws -> Response {
+        req.logger.info("POST /auth/register")
+        req.headers.contentType = .json
+        let body = try req.content.decode(RegisterRequest.self)
+        
+        // Validate input
+        guard !body.email.isEmpty, !body.password.isEmpty, !body.name.isEmpty else {
+            throw Abort(.badRequest, reason: "Email, password, and name are required")
+        }
+        
+        guard body.email.contains("@") else {
+            throw Abort(.badRequest, reason: "Invalid email format")
+        }
+        
+        guard body.password.count >= 6 else {
+            throw Abort(.badRequest, reason: "Password must be at least 6 characters")
+        }
+        
+        // Check if user already exists
+        let existingUser = try await User.query(on: req.db)
+            .filter(\.$email == body.email)
+            .first()
+        
+        if existingUser != nil {
+            throw Abort(.badRequest, reason: "User with this email already exists")
+        }
+        
+        // Create new user
+        let user = User(
+            email: body.email,
+            name: body.name,
+            role: "user", // Default role for new registrations
+            passwordHash: try Bcrypt.hash(body.password)
+        )
+        
+        try await user.save(on: req.db)
+        req.logger.info("User registered successfully", metadata: ["email": .string(user.email)])
+        
+        // Return success response
+        let res = Response(status: .created)
+        try res.content.encode([
+            "message": "User registered successfully",
+            "userId": user.id?.uuidString ?? "",
+            "email": user.email,
+            "name": user.name
+        ], as: .json)
         return res
     }
 }

@@ -1,2 +1,42 @@
+# Git
+.git
+.gitignore
+
+# Build artifacts
+.build
+*.xcodeproj
+*.xcworkspace
+.swiftpm
+
+# Tests
+Tests/
 .build/
-.swiftpm/
+**/Tests/
+**/.build/
+
+# Docker
+docker-compose.yml
+Dockerfile
+.dockerignore
+
+# Documentation
+README.md
+*.md
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+*~
+
+# macOS
+.DS_Store
+
+# Fly.io
+fly.toml
+.fly
+
+# Environment
+.env
+.env.local

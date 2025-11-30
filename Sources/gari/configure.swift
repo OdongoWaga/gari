@@ -3,6 +3,7 @@ import Fluent
 import FluentPostgresDriver
 import Vapor
 import JWT
+import SQLKit
 
 public func configure(_ app: Application) async throws {
     app.logger.info("Configuring application")
@@ -24,6 +25,23 @@ public func configure(_ app: Application) async throws {
             database: Environment.get("DATABASE_NAME") ?? "vapor_database",
             tls: .prefer(try .init(configuration: .clientDefault))
         )), as: .psql)
+    }
+
+    // Ensure legacy databases have required columns (idempotent)
+    do {
+        if let sql = app.db as? any SQLDatabase {
+            try await sql.raw("""
+                ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "role" TEXT;
+            """).run()
+            try await sql.raw("""
+                UPDATE "users" SET "role" = 'user' WHERE "role" IS NULL;
+            """).run()
+            try await sql.raw("""
+                ALTER TABLE "users" ALTER COLUMN "role" SET NOT NULL;
+            """).run()
+        }
+    } catch {
+        app.logger.warning("Failed ensuring users.role column: \(error.localizedDescription)")
     }
 
     // JWT signer configuration via env var JWT_SECRET
@@ -60,6 +78,7 @@ public func configure(_ app: Application) async throws {
 
     // Register migrations
     app.migrations.add(CreateUser())
+    app.migrations.add(AddRoleToUsers())
     app.migrations.add(CreateLookupItem())
     app.migrations.add(CreateCar())
     app.migrations.add(CreateAuction())

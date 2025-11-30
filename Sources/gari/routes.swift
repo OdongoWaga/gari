@@ -11,6 +11,9 @@ func routes(_ app: Application) throws {
     // Public comments GET (OpenAPI specifies public list)
     try app.register(collection: CommentsPublicController())
 
+    // Realtime bidding websocket
+    try app.register(collection: RealtimeBidsController())
+
     // Auth-protected routes group
     let protected = app.grouped(AccessTokenPayload.authenticator()).grouped(AccessTokenPayload.guardMiddleware())
 
